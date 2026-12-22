@@ -1,6 +1,15 @@
 import Cocoa
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+    private let documents = TextDocumentController()
+
+    @objc func toggleAutoSave(_ sender: Any?) {
+        UserDefaults.standard.set(!MarkdownDocument.autoSaveEnabled, forKey: "autoSave")
+        for case let document as MarkdownDocument in documents.documents {
+            document.scheduleAutoSave()
+        }
+    }
+
     func applicationWillFinishLaunching(_ notification: Notification) {
         AppearanceSettings.apply()
         NSApp.mainMenu = MainMenu.build()
@@ -28,6 +37,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(toggleAutoSave(_:)) {
+            item.state = MarkdownDocument.autoSaveEnabled ? .on : .off
+        }
         if item.action == #selector(setAppearanceMode(_:)) {
             item.state = item.tag == AppearanceSettings.mode.rawValue ? .on : .off
         }

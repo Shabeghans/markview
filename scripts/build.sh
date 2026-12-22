@@ -11,6 +11,8 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$(swift build -c release --arch arm64 --show-bin-path)/MarkView" "$APP/Contents/MacOS/MarkView"
 cp Resources/Info.plist "$APP/Contents/Info.plist"
 cp -R Resources/web "$APP/Contents/Resources/web"
+bash scripts/build-syntax.sh "$APP/Contents/Resources/syntax"
+codesign --force --sign - "$APP/Contents/Resources/syntax/MarkViewSyntax.dylib"
 
 if [ ! -f build/AppIcon.icns ]; then
   swift scripts/make_icon.swift build/AppIcon.iconset

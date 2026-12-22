@@ -25,15 +25,13 @@ final class FileWatcher {
         source = nil
     }
 
-    private func start(retries: Int) {
+    private func start(retries: Int, notifyOnAttach: Bool = false) {
         guard !stopped else { return }
         let fd = open(url.path, O_EVTONLY)
         guard fd >= 0 else {
             // File temporarily missing during an atomic save; try again shortly.
-            if retries > 0 {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                    self?.start(retries: retries - 1)
-                }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (retries > 0 ? 0.1 : 1)) { [weak self] in
+                self?.start(retries: max(0, retries - 1), notifyOnAttach: true)
             }
             return
         }
@@ -56,6 +54,7 @@ final class FileWatcher {
         }
         src.setCancelHandler { close(fd) }
         src.resume()
+        if notifyOnAttach { scheduleChange() }
         source = src
     }
 

@@ -15,6 +15,8 @@ private extension NSToolbarItem.Identifier {
     static let edit = NSToolbarItem.Identifier("edit")
     static let reload = NSToolbarItem.Identifier("reload")
     static let copyMarkdown = NSToolbarItem.Identifier("copyMarkdown")
+    static let openInFinder = NSToolbarItem.Identifier("openInFinder")
+    static let copyPath = NSToolbarItem.Identifier("copyPath")
     static let appearance = NSToolbarItem.Identifier("appearance")
 }
 
@@ -23,8 +25,8 @@ private enum Defaults {
     static let pageZoom = "pageZoom"
 }
 
-final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSToolbarDelegate,
-    WKNavigationDelegate, WKScriptMessageHandler, NSTextViewDelegate, NSMenuItemValidation
+final class DocumentWindowController: TabbedDocumentWindowController, NSWindowDelegate, NSToolbarDelegate,
+    WKNavigationDelegate, WKScriptMessageHandler, NSTextViewDelegate, NSMenuItemValidation, NSDraggingDestination
 {
     private let webView: WKWebView
     private let editorScrollView: NSScrollView
@@ -33,6 +35,7 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// Preview mode content: the find bar (hidden until ⌘F) above the web view.
     private let previewContainer: NSStackView
     private weak var copyButton: NSButton?
+    private weak var copyPathButton: NSButton?
     private weak var editItem: NSToolbarItem?
     private weak var appearanceItem: NSToolbarItem?
     private var appearanceObservation: NSKeyValueObservation?
@@ -73,7 +76,6 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             styleMask: [.titled, .closable, .miniaturizable, .resizable],
             backing: .buffered, defer: false)
         window.minSize = NSSize(width: 420, height: 300)
-        window.tabbingMode = .preferred
         window.contentView = previewContainer
         window.center()
         super.init(window: window)
@@ -87,11 +89,12 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
         windowFrameAutosaveName = "MarkViewDocument"
         window.delegate = self
+        window.registerForDraggedTypes([.fileURL])
         config.userContentController.add(WeakScriptHandler(self), name: "copy")
         webView.navigationDelegate = self
         configureEditor()
 
-        let toolbar = NSToolbar(identifier: "MarkViewToolbar.v2")
+        let toolbar = NSToolbar(identifier: "MarkViewToolbar.v4")
         toolbar.delegate = self
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = true
@@ -147,9 +150,16 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     /// Called after the document re-read its file (⌘R or a change on disk).
     func documentTextDidReload() {
         guard let doc = markdownDocument else { return }
+        doc.undoManager?.removeAllActions()
         if isEditing {
+            let selection = editor.selectedRange()
+            let origin = editorScrollView.contentView.bounds.origin
             editor.string = doc.text
-            doc.undoManager?.removeAllActions()
+            let length = (doc.text as NSString).length
+            let start = min(selection.location, length)
+            editor.setSelectedRange(NSRange(location: start, length: min(selection.length, length - start)))
+            editorScrollView.contentView.scroll(to: origin)
+            editorScrollView.reflectScrolledClipView(editorScrollView.contentView)
             previewIsStale = true
         } else {
             renderInPlace()
@@ -198,25 +208,24 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(doc.text, forType: .string)
-        flashCopied()
+        flashCopied(copyButton, title: "Copy Markdown", symbol: "doc.on.doc")
     }
 
-    private func flashCopied() {
-        guard let button = copyButton else { return }
-        button.title = "Copied"
-        button.image = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak button] in
-            button?.title = "Copy Markdown"
-            button?.image = NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)
-        }
+    /// Copies the full path of this tab's file (like Finder's Copy as Pathname).
+    @objc func copyFilePath(_ sender: Any?) {
+        guard let path = markdownDocument?.fileURL?.path else { NSSound.beep(); return }
+        let pb = NSPasteboard.general
+        pb.clearContents()
+        pb.setString(path, forType: .string)
+        flashCopied(copyPathButton, title: "Copy Path", symbol: "link")
     }
+
 
     @objc func toggleEditMode(_ sender: Any?) {
         guard let window, let doc = markdownDocument else { return }
         isEditing.toggle()
         if isEditing {
-            editor.string = doc.text
-            doc.undoManager?.removeAllActions()
+            if editor.string != doc.text { editor.string = doc.text }
             window.contentView = editorScrollView
             window.makeFirstResponder(editor)
         } else {
@@ -357,22 +366,10 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     // MARK: - Appearance
 
-    @objc func toggleAppearance(_ sender: Any?) {
-        AppearanceSettings.toggle()
-    }
-
     /// Re-render when light/dark changes so Mermaid diagrams pick the matching theme.
     private func effectiveAppearanceDidChange() {
-        updateAppearanceItem()
+        updateAppearanceItem(appearanceItem)
         if pageLoaded && printCompletion == nil { renderInPlace() }
-    }
-
-    private func updateAppearanceItem() {
-        let dark = AppearanceSettings.isDark
-        appearanceItem?.image = NSImage(systemSymbolName: dark ? "sun.max" : "moon",
-                                        accessibilityDescription: dark ? "Light mode" : "Dark mode")
-        appearanceItem?.label = dark ? "Light Mode" : "Dark Mode"
-        appearanceItem?.toolTip = dark ? "Switch to light mode" : "Switch to dark mode"
     }
 
     private var printCompletion: ((Bool) -> Void)?
@@ -387,6 +384,9 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         switch item.action {
+        case #selector(copyMarkdown(_:)):
+            item.title = "Copy Markdown"
+            return true
         case #selector(toggleEditMode(_:)):
             item.title = isEditing ? "Show Preview" : "Edit Markdown"
             return true
@@ -398,12 +398,15 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         case #selector(findAction(_:)):
             // Find and Replace only makes sense in the editor.
             return isEditing || NSTextFinder.Action(rawValue: item.tag) != .showReplaceInterface
-        case #selector(reloadDocument(_:)):
+        case #selector(reloadDocument(_:)), #selector(copyFilePath(_:)), #selector(openInFinder(_:)):
             return markdownDocument?.fileURL != nil
         default:
             return true
         }
     }
+
+    func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation { FileDrop.operation(sender) }
+    func performDragOperation(_ sender: NSDraggingInfo) -> Bool { FileDrop.open(sender) }
 
     // MARK: - NSWindowDelegate
 
@@ -473,11 +476,11 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
     // MARK: - NSToolbarDelegate
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toc, .edit, .flexibleSpace, .appearance, .reload, .copyMarkdown]
+        [.toc, .edit, .flexibleSpace, .appearance, .reload, .openInFinder, .copyPath, .copyMarkdown]
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.toc, .edit, .appearance, .reload, .copyMarkdown, .flexibleSpace, .space]
+        [.toc, .edit, .appearance, .reload, .openInFinder, .copyPath, .copyMarkdown, .flexibleSpace, .space]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier,
@@ -498,12 +501,14 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
         case .appearance:
             item.action = #selector(toggleAppearance(_:))
             appearanceItem = item
-            updateAppearanceItem()
+            updateAppearanceItem(appearanceItem)
         case .reload:
             item.label = "Reload"
             item.toolTip = "Reload the file from disk (⌘R)"
             item.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: "Reload")
             item.action = #selector(reloadDocument(_:))
+        case .openInFinder:
+            configureFinderItem(item)
         case .copyMarkdown:
             let button = NSButton(title: "Copy Markdown",
                                   image: NSImage(systemSymbolName: "doc.on.doc", accessibilityDescription: nil)!,
@@ -514,6 +519,16 @@ final class DocumentWindowController: NSWindowController, NSWindowDelegate, NSTo
             copyButton = button
             item.view = button
             item.label = "Copy Markdown"
+        case .copyPath:
+            let button = NSButton(title: "Copy Path",
+                                  image: NSImage(systemSymbolName: "link", accessibilityDescription: nil)!,
+                                  target: self, action: #selector(copyFilePath(_:)))
+            button.imagePosition = .imageLeading
+            button.bezelStyle = .toolbar
+            button.toolTip = "Copy the file's full path to the clipboard (⌥⌘C)"
+            copyPathButton = button
+            item.view = button
+            item.label = "Copy Path"
         default:
             return nil
         }

@@ -1,0 +1,14 @@
+tree-sitter tree-sitter/tree-sitter 76e0345266553a22195e85e7bf1179c4f44b91f1
+python tree-sitter/tree-sitter-python 26855eabccb19c6abf499fbc5b8dc7cc9ab8bc64
+javascript tree-sitter/tree-sitter-javascript 58404d8cf191d69f2674a8fd507bd5776f46cb11
+typescript tree-sitter/tree-sitter-typescript 75b3874edb2dc714fb1fd77a32013d0f8699989f
+json tree-sitter/tree-sitter-json 254c42a6476413b776221e03982ac8ae159eeb72
+bash tree-sitter/tree-sitter-bash a06c2e4415e9bc0346c6b86d401879ffb44058f7
+swift alex-pinkus/tree-sitter-swift 41824f66157ad02f70ba26cd12c8c0c86d9e23a8
+yaml tree-sitter-grammars/tree-sitter-yaml a1c4812a73ec5e089de8e441fdea3a921e8d5079
+toml tree-sitter-grammars/tree-sitter-toml 64b56832c2cffe41758f28e05c756a3a98d16f41
+html tree-sitter/tree-sitter-html 73a3947324f6efddf9e17c0ea58d454843590cc0
+css tree-sitter/tree-sitter-css dda5cfc5722c429eaba1c910ca32c2c0c5bb1a3f
+c tree-sitter/tree-sitter-c b780e47fc780ddc8da13afa35a3f4ed5c157823d
+cpp tree-sitter/tree-sitter-cpp c009222808634c1014f82438d4883753516a2c24
+sql DerekStride/tree-sitter-sql 4cd7224bfcf1fee23227c4d626760341c9b26772

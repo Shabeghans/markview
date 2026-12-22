@@ -32,11 +32,17 @@ enum MainMenu {
         file.addItem(.separator())
         file.addItem(withTitle: "Close", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         file.addItem(withTitle: "Save", action: #selector(NSDocument.save(_:)), keyEquivalent: "s")
+        file.addItem(withTitle: "Auto Save", action: #selector(AppDelegate.toggleAutoSave(_:)), keyEquivalent: "")
         file.addItem(withTitle: "Save As…", action: #selector(NSDocument.saveAs(_:)), keyEquivalent: "S")
         file.addItem(withTitle: "Revert to Saved", action: #selector(NSDocument.revertToSaved(_:)), keyEquivalent: "")
         file.addItem(.separator())
         file.addItem(withTitle: "Copy Markdown", action: #selector(DocumentWindowController.copyMarkdown(_:)),
                      keyEquivalent: "C")
+        file.addItem(withTitle: "Copy File Path", action: #selector(DocumentWindowController.copyFilePath(_:)),
+                     keyEquivalent: "c").keyEquivalentModifierMask = [.command, .option]
+        file.addItem(withTitle: "Open in Finder",
+                     action: #selector(TabbedDocumentWindowController.openInFinder(_:)),
+                     keyEquivalent: "r").keyEquivalentModifierMask = [.command, .option]
         file.addItem(withTitle: "Export as PDF…", action: #selector(DocumentWindowController.exportPDF(_:)),
                      keyEquivalent: "E")
         file.addItem(.separator())
@@ -51,6 +57,9 @@ enum MainMenu {
         edit.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
         edit.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
         edit.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        edit.addItem(.separator())
+        edit.addItem(withTitle: "Format JSON", action: #selector(CodeWindowController.formatJSON(_:)),
+                     keyEquivalent: "f").keyEquivalentModifierMask = [.command, .shift]
         edit.addItem(.separator())
         let find = NSMenu(title: "Find")
         edit.addItem(withTitle: "Find", action: nil, keyEquivalent: "").submenu = find
@@ -89,6 +98,8 @@ enum MainMenu {
         view.addItem(withTitle: "Zoom In", action: #selector(DocumentWindowController.zoomIn(_:)), keyEquivalent: "+")
         view.addItem(withTitle: "Zoom Out", action: #selector(DocumentWindowController.zoomOut(_:)), keyEquivalent: "-")
         view.addItem(.separator())
+        view.addItem(withTitle: "Wrap Long JSON Lines", action: #selector(CodeWindowController.toggleJSONWrapping(_:)),
+                     keyEquivalent: "")
         view.addItem(withTitle: "Show Toolbar", action: #selector(NSWindow.toggleToolbarShown(_:)), keyEquivalent: "")
         view.addItem(withTitle: "Enter Full Screen", action: #selector(NSWindow.toggleFullScreen(_:)),
                      keyEquivalent: "f").keyEquivalentModifierMask = [.command, .control]
